@@ -1,69 +1,56 @@
-import express from 'express';
+import { Router } from 'express';
 import validateJWT from '../middleware/validateToken.js';
 import Comment from '../models/Comment.js';
 
-const commentRouter = express.Router();
+const router = Router();
 
-commentRouter.use(validateJWT);
+router.use(validateJWT);
 
-commentRouter.post("/", async (req, res) => {
+// Simple sanitization to reduce risk if UI forgets to escape
+const sanitize = (s) => String(s ?? '').replace(/[<>]/g, '');
 
-    console.log(`*** POST COMMENT - START ***`);
+router.post('/', async (req, res) => {
+  console.log('*** POST COMMENT - START ***');
+  try {
     const user = req.user;
+    const { username, commenttxt } = req.body;
 
-    const {username, commenttxt} = req.body;
-
-    if(user.username != username) {
-        console.log(`token mismatch`);
-        console.log(`*** POST COMMENT - END ***`);
-        return res.status(401).json({message:"token mismatch"});
+    if (!username || !commenttxt) {
+      return res.status(400).json({ message: 'username and commenttxt are required' });
+    }
+    if (user.username !== username) {
+      console.log('Token mismatch');
+      return res.status(401).json({ message: 'Token mismatch' });
     }
 
-    console.log(`adding comment: ${commenttxt}`);
+    const text = sanitize(commenttxt).slice(0, 2000); // length cap
 
-    const newComment = new Comment({
-        user: username,
-        text: commenttxt,
+    const newComment = new Comment({ user: username, text });
+    await newComment.save();
+
+    res.status(201).json({
+      message: 'Comment saved',
+      comment: { user: username, text }
     });
-    try {
-        await newComment.save();
-        res.status(201).json({
-            message: "comment saved",
-            comment: {
-                user: username,
-                text: commenttxt
-            }
-        })
-        console.log(`*** POST COMMENT - END ***`);
-    } catch(error) {
-        console.error(`Error while saving comment`);
-        console.error(error);
-        res.status(500).json({message: "Internal server error"});
-        console.log(`*** POST COMMENT - END ***`);
-    }
-    
-
+  } catch (e) {
+    console.error('Error while saving comment', e);
+    res.status(500).json({ message: 'Internal server error' });
+  } finally {
+    console.log('*** POST COMMENT - END ***');
+  }
 });
 
-commentRouter.get("/", async (req,res) => {
-
-    console.log(`*** FIND ALL COMMENTS - START ***`);
-    try {
-
-        const comments = await Comment.find({});
-
-        res.status(200).json({
-            comment_list: comments,
-        })
-        console.log(`*** FIND ALL COMMENTS - END ***`);
-
-    } catch(error) {
-        console.error(`error while getting comments`);
-        console.error(error);
-
-        res.status(500).json({message: "internal server error"});
-        console.log(`*** FIND ALL COMMENTS - END ***`);
-    }
+router.get('/', async (req, res) => {
+  console.log('*** FIND ALL COMMENTS - START ***');
+  try {
+    const comments = await Comment.find({});
+    res.status(200).json({ comment_list: comments });
+  } catch (e) {
+    console.error('Error while getting comments', e);
+    res.status(500).json({ message: 'Internal server error' });
+  } finally {
+    console.log('*** FIND ALL COMMENTS - END ***');
+  }
 });
 
-export default commentRouter;
+export default router;
