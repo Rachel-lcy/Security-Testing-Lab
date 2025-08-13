@@ -196,7 +196,7 @@ node app.js
 
 ![Tool Used](image-4.png)
 
-## Lessons Learned
+**Lessons Learned**
 
 - Security headers (especially CSP) catch entire classes of bugs.
 
